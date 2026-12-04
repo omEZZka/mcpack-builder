@@ -120,12 +120,52 @@ object JsonUtils {
     fun encode(element: JsonElement): String = printer.encodeToString(JsonElement.serializer(), element)
 
     fun deepMerge(base: JsonObject, overlay: JsonObject): JsonObject {
-        val out = LinkedHashMap<String, JsonElement>(base)
-        for ((key, value) in overlay) {
-            val old = out[key]
-            out[key] = if (old is JsonObject && value is JsonObject) deepMerge(old, value) else value
+        return mergeValue(base, overlay, "") {} as JsonObject
+    }
+
+    fun isRegistryList(path: String) = path in setOf("texts/languages.json", "textures/textures_list.json", "textures/flipbook_textures.json", "flipbook_textures.json")
+
+    fun mergeValue(low: JsonElement, high: JsonElement, path: String, conflict: (String) -> Unit): JsonElement {
+        if (low == high) return high
+        if (low is JsonObject && high is JsonObject) {
+            fun identifier(obj: JsonObject) = (obj["description"] as? JsonObject)?.get("identifier")
+            if (identifier(low) != null && identifier(high) != null && identifier(low) != identifier(high)) {
+                conflict(path)
+                return high
+            }
+            val merged = LinkedHashMap<String, JsonElement>(low)
+            for ((key, value) in high) {
+                merged[key] = low[key]?.let { mergeValue(it, value, "$path/$key", conflict) } ?: value
+            }
+            return JsonObject(merged)
         }
-        return JsonObject(out)
+        if (low is JsonArray && high is JsonArray) {
+            val key = when {
+                path.endsWith("/bones") -> "name"
+                path.endsWith("/minecraft:geometry") -> "geometry"
+                path.endsWith("flipbook_textures.json") -> "atlas_tile"
+                else -> null
+            }
+            if (key != null) {
+                fun id(item: JsonElement): String? {
+                    val obj = item as? JsonObject ?: return null
+                    val value = if (key == "geometry") (obj["description"] as? JsonObject)?.get("identifier") else obj[key]
+                    return (value as? JsonPrimitive)?.contentOrNull
+                }
+                if ((low + high).all { id(it) != null } && listOf(low, high).all { arr -> arr.map(::id).distinct().size == arr.size }) {
+                    val entries = low.associateByTo(linkedMapOf(), ::id)
+                    for (item in high) {
+                        val name = id(item)
+                        entries[name] = entries[name]?.let { mergeValue(it, item, "$path/$name", conflict) } ?: item
+                    }
+                    return JsonArray(entries.values.toList())
+                }
+            } else if (isRegistryList(path) || path.endsWith("/texture_list")) {
+                return JsonArray((low + high).distinct())
+            }
+        }
+        conflict(path)
+        return high
     }
 
     /** Объединяет .lang: значения более приоритетного мода перекрывают прежние. */

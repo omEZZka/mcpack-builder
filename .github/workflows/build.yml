@@ -24,7 +24,7 @@ jobs:
           umask 077
           trap 'rm -f mcpack.keystore' EXIT
           printf '%s' "$SIGNING_STORE" | base64 --decode > mcpack.keystore
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew testReleaseUnitTest assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: MCPackBuilder-release

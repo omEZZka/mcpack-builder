@@ -15,8 +15,8 @@ android {
         applicationId = "com.mcpackbuilder"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.8.4"
+        versionCode = 11
+        versionName = "1.9.0"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -85,6 +85,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.jsoup:jsoup:1.17.2")
     implementation("io.coil-kt:coil-compose:2.6.0")
+    implementation("io.coil-kt:coil-svg:2.6.0")
+    testImplementation("junit:junit:4.13.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

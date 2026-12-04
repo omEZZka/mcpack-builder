@@ -22,6 +22,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import com.mcpackbuilder.data.agent.ModIcon
+import coil.compose.AsyncImage
+import coil.decode.SvgDecoder
+import coil.request.ImageRequest
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -168,7 +174,7 @@ fun CatalogScreen(container: AppContainer, onMessage: (String) -> Unit, onOpenBu
                 LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 16.dp)) {
                     item { Text(s.catalogFound(state.total.takeIf { it > 0 } ?: state.items.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     itemsIndexed(state.items, key = { _, item -> "${state.source}:${item.pageUrl}" }) { _, mod ->
-                        ModCard(mod = mod, added = state.selectedUrls.contains(mod.pageUrl), onAdd = { if (mod.typeId == 2) viewModel.downloadMap(mod) else viewModel.addToBuild(mod) })
+                        ModCard(mod = mod, added = state.selectedUrls.contains(mod.pageUrl), onMessage = onMessage, onAdd = { if (mod.typeId == 2) viewModel.downloadMap(mod) else viewModel.addToBuild(mod) })
                     }
                     if (state.page < state.pageCount) {
                         item {
@@ -184,8 +190,12 @@ fun CatalogScreen(container: AppContainer, onMessage: (String) -> Unit, onOpenBu
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ModCard(mod: ModEntry, added: Boolean, onAdd: () -> Unit) {
+private fun ModCard(mod: ModEntry, added: Boolean, onMessage: (String) -> Unit, onAdd: () -> Unit) {
     val s = LocalStrings.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var icon by remember(mod.pageUrl) { mutableStateOf(ModIcon.file(context, mod).takeIf { it.isFile }) }
+    var generating by remember(mod.pageUrl) { mutableStateOf(false) }
     val background by animateColorAsState(
         if (added) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         animationSpec = tween(180), label = "selection"
@@ -197,11 +207,22 @@ private fun ModCard(mod: ModEntry, added: Boolean, onAdd: () -> Unit) {
         )
     ) {
         Row(Modifier.padding(14.dp)) {
-            CoverImage(
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (icon != null) AsyncImage(model = remember(icon) { ImageRequest.Builder(context).data(icon).decoderFactory(SvgDecoder.Factory()).build() }, contentDescription = mod.title, modifier = Modifier.size(100.dp)) else CoverImage(
                 url = mod.coverUrl, 
                 modifier = Modifier.size(100.dp),
                 contentDescription = mod.title
             )
+            if (icon == null) TextButton(enabled = !generating, onClick = {
+                generating = true
+                scope.launch {
+                    try { icon = ModIcon.generate(context, mod) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { onMessage(e.message ?: "Ошибка генерации") }
+                    finally { generating = false }
+                }
+            }) { Text(if (generating) "Рисую…" else "AI-иконка") }
+            }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(

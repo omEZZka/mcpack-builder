@@ -34,8 +34,7 @@ class AddonMerger {
             "textures/terrain_texture.json",
             "sounds/sound_definitions.json",
             "blocks.json",
-            "biomes_client.json",
-            "flipbook_textures.json"
+            "biomes_client.json"
         )
         private const val DEFAULT_MIN_ENGINE = "1,20,0"
     }
@@ -310,6 +309,22 @@ class AddonMerger {
             val out = File(target.dir, rel)
             val previous = target.copiedBy[relLower]
             if (out.exists()) {
+                if (relLower.endsWith(".json")) {
+                    val low = JsonUtils.parseElement(out.readText())
+                    val high = JsonUtils.parseElement(file.readText())
+                    if (low != null && high != null && (low is JsonObject && high is JsonObject ||
+                                low is JsonArray && high is JsonArray && JsonUtils.isRegistryList(relLower))) {
+                        val merged = JsonUtils.mergeValue(low, high, relLower) { path ->
+                            val detail = "$rel ($path): выбрано значение из «${pack.modTitle}»"
+                            conflicts += detail
+                            log("WARN: $detail")
+                        }
+                        out.writeText(JsonUtils.encode(merged))
+                        target.copiedBy[relLower] = pack
+                        log("Объединён JSON: $rel")
+                        continue
+                    }
+                }
                 val message = "«${pack.modTitle}» перезаписал $rel" +
                     (previous?.let { " (ранее из «${it.modTitle}»)" } ?: "")
                 conflicts += message

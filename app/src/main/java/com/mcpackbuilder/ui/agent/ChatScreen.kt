@@ -47,7 +47,7 @@ fun ChatScreen(container: AppContainer, onMessage: (String) -> Unit) {
                         color = if (state.agentEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                     )
                 }
-                IconButton(onClick = { viewModel.clearChat() }) {
+                IconButton(enabled = !state.isTyping, onClick = { viewModel.clearChat() }) {
                     Icon(Icons.Default.Delete, "Очистить чат")
                 }
             }
@@ -79,7 +79,7 @@ fun ChatScreen(container: AppContainer, onMessage: (String) -> Unit) {
                     }
                 }
             }
-            items(state.messages, key = { it.timestamp }) { msg ->
+            items(state.messages) { msg ->
                 MessageBubble(msg)
             }
             if (state.isTyping) {
@@ -109,7 +109,7 @@ fun ChatScreen(container: AppContainer, onMessage: (String) -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 FloatingActionButton(
                     onClick = {
-                        if (inputText.isNotBlank()) {
+                        if (inputText.isNotBlank() && !state.isTyping) {
                             viewModel.sendMessage(inputText)
                             inputText = ""
                         }
