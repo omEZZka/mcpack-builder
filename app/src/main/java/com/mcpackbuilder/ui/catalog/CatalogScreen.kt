@@ -1,5 +1,8 @@
 package com.mcpackbuilder.ui.catalog
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +20,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -56,10 +60,9 @@ fun CatalogScreen(container: AppContainer, onMessage: (String) -> Unit, onOpenBu
     }
 
     Column(Modifier.fillMaxSize()) {
-        Surface(shadowElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
+        Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(s.catalogTitle, style = MaterialTheme.typography.headlineMedium)
-                Text(s.catalogSubtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SectionHeader(s.catalogTitle, s.catalogSubtitle)
                 OutlinedTextField(
                     value = state.query,
                     onValueChange = viewModel::setQuery,
@@ -78,8 +81,8 @@ fun CatalogScreen(container: AppContainer, onMessage: (String) -> Unit, onOpenBu
             }
         }
         
-        var showAdvanced by remember { mutableStateOf(false) }
-        Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        var showAdvanced by rememberSaveable { mutableStateOf(false) }
+        Column(Modifier.animateContentSize(tween(190)).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(8.dp))
                 ModCategory.entries.forEach { cat ->
@@ -162,7 +165,7 @@ fun CatalogScreen(container: AppContainer, onMessage: (String) -> Unit, onOpenBu
             state.error != null && state.items.isEmpty() -> EmptyState(s.catalogLoadError, state.error ?: "", action = { Button(onClick = { viewModel.load(true) }) { Text(s.retry) } })
             state.loaded && state.items.isEmpty() -> EmptyState(s.nothingFound, s.nothingFoundHint)
             else -> {
-                LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
+                LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 16.dp)) {
                     item { Text(s.catalogFound(state.total.takeIf { it > 0 } ?: state.items.size), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     itemsIndexed(state.items, key = { _, item -> "${state.source}:${item.pageUrl}" }) { _, mod ->
                         ModCard(mod = mod, added = state.selectedUrls.contains(mod.pageUrl), onAdd = { if (mod.typeId == 2) viewModel.downloadMap(mod) else viewModel.addToBuild(mod) })
@@ -183,10 +186,14 @@ fun CatalogScreen(container: AppContainer, onMessage: (String) -> Unit, onOpenBu
 @Composable
 private fun ModCard(mod: ModEntry, added: Boolean, onAdd: () -> Unit) {
     val s = LocalStrings.current
+    val background by animateColorAsState(
+        if (added) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(180), label = "selection"
+    )
     ElevatedCard(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = if (added) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surface
+            containerColor = background
         )
     ) {
         Row(Modifier.padding(14.dp)) {
@@ -202,7 +209,7 @@ private fun ModCard(mod: ModEntry, added: Boolean, onAdd: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium, 
                     maxLines = 2, 
                     overflow = TextOverflow.Ellipsis,
-                    color = if (added) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    color = if (added) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     mod.category?.let { SmallTag(it) }
@@ -246,19 +253,16 @@ private fun ModCard(mod: ModEntry, added: Boolean, onAdd: () -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (added) {
-                        AssistChip(
-                            onClick = {}, 
-                            label = { Text(s.inBuild, style = MaterialTheme.typography.labelMedium) }, 
-                            leadingIcon = { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) },
-                            colors = AssistChipDefaults.assistChipColors(
-                                containerColor = MaterialTheme.colorScheme.primary
-                            )
-                        )
+                        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.CheckCircle, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(s.inBuild, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
                     } else {
                         Button(
                             onClick = onAdd, 
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            modifier = Modifier.height(38.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
                             shape = MaterialTheme.shapes.small
                         ) {
                             Icon(
