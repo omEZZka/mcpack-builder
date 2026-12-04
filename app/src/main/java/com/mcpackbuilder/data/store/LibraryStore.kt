@@ -18,14 +18,14 @@ class LibraryStore(private val context: Context) {
     private val _builds = MutableStateFlow(load())
     val builds: StateFlow<List<SavedBuild>> = _builds.asStateFlow()
 
-    fun save(build: SavedBuild) {
+    @Synchronized fun save(build: SavedBuild) {
         val updated = (listOf(build) + _builds.value.filterNot { it.id == build.id })
             .sortedByDescending { it.createdAt }
         _builds.value = updated
         persist(updated)
     }
 
-    fun delete(id: String) {
+    @Synchronized fun delete(id: String) {
         val build = _builds.value.firstOrNull { it.id == id }
         if (build != null) {
             val file = File(build.filePath)
@@ -38,7 +38,7 @@ class LibraryStore(private val context: Context) {
         persist(updated)
     }
 
-    fun refresh() {
+    @Synchronized fun refresh() {
         val existing = _builds.value.filter { File(it.filePath).isFile }
         if (existing.size != _builds.value.size) {
             _builds.value = existing

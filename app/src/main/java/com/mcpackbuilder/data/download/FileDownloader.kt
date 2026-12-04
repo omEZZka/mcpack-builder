@@ -1,7 +1,6 @@
 package com.mcpackbuilder.data.download
 
 import android.content.Context
-import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
 import java.io.File
@@ -9,6 +8,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 object FileDownloader {
@@ -43,7 +43,7 @@ object FileDownloader {
             if (contentType != null && contentType.contains("text/html", ignoreCase = true)) {
                 throw IOException("Ссылка ведёт на HTML-страницу, а не на файл")
             }
-            val guessed = URLUtil.guessFileName(url, contentDisposition, mimeType)
+            val guessed = URLUtil.guessFileName(connection.url.toString(), contentDisposition ?: connection.getHeaderField("Content-Disposition"), mimeType ?: contentType)
             var name = sanitizeFileName(guessed)
             if (name.isBlank()) {
                 name = "mod_${System.currentTimeMillis()}.mcpack"
@@ -52,18 +52,26 @@ object FileDownloader {
                 name += extensionFor(mimeType)
             }
             val target = uniqueFile(directory, name)
-            connection.inputStream.use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
+            var complete = false
+            try {
+                connection.inputStream.use { input ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(65536)
+                        while (true) {
+                            ensureActive()
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            output.write(buffer, 0, n)
+                        }
+                    }
+                }
+                if (target.length() == 0L) throw IOException("Сервер вернул пустой файл")
+                if (!looksLikeZip(target)) throw IOException("Файл не похож на .mcpack/.mcaddon/.zip (ожидался ZIP-архив)")
+                complete = true
+                target
+            } finally {
+                if (!complete) target.delete()
             }
-            if (target.length() == 0L) {
-                target.delete()
-                throw IOException("Сервер вернул пустой файл")
-            }
-            if (!looksLikeZip(target)) {
-                target.delete()
-                throw IOException("Файл не похож на .mcpack/.mcaddon/.zip (ожидался ZIP-архив)")
-            }
-            target
         } finally {
             connection?.disconnect()
         }
@@ -74,12 +82,11 @@ object FileDownloader {
 
     private fun uniqueFile(directory: File, name: String): File {
         var candidate = File(directory, name)
-        if (!candidate.exists()) return candidate
         val dot = name.lastIndexOf('.')
         val base = if (dot > 0) name.substring(0, dot) else name
         val ext = if (dot > 0) name.substring(dot) else ""
         var index = 1
-        while (candidate.exists()) {
+        while (!candidate.createNewFile()) {
             candidate = File(directory, "${base}_$index$ext")
             index++
         }
@@ -97,8 +104,9 @@ object FileDownloader {
             val signature = ByteArray(4)
             if (input.read(signature) != 4) return@use false
             signature[0] == 0x50.toByte() && signature[1] == 0x4B.toByte() &&
-                (signature[2] == 0x03.toByte() || signature[2] == 0x05.toByte() ||
-                    signature[2] == 0x07.toByte())
+                ((signature[2] == 0x03.toByte() && signature[3] == 0x04.toByte()) ||
+                    (signature[2] == 0x05.toByte() && signature[3] == 0x06.toByte()) ||
+                    (signature[2] == 0x07.toByte() && signature[3] == 0x08.toByte()))
         }
     }
 }
