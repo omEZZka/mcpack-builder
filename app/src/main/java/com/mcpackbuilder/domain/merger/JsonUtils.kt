@@ -154,7 +154,7 @@ object JsonUtils {
                     val entries = linkedMapOf<String, JsonElement>()
                     low.forEach { entries[id(it)!!] = it }
                     for (item in high) {
-                        val name = id(item)
+                        val name = id(item)!!
                         entries[name] = entries[name]?.let { mergeValue(it, item, "$path/$name", conflict) } ?: item
                     }
                     return JsonArray(entries.values.toList())
