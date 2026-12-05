@@ -14,8 +14,13 @@ object ModIcon {
         return File(context.filesDir, "mod-icons/$hash.svg")
     }
 
-    fun svg(raw: String): String {
-        val obj = Json.parseToJsonElement(raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}') + "}" }).jsonObject
+    internal fun svg(raw: String): String {
+        val trimmed = raw.trim()
+        val jsonText = if (trimmed.startsWith("```")) trimmed.substringAfter('\n').substringBeforeLast("```").trim() else trimmed
+        val start = jsonText.indexOf('{')
+        val end = jsonText.lastIndexOf('}')
+        require(start >= 0 && end > start) { "Ответ модели не содержит JSON" }
+        val obj = Json.parseToJsonElement(jsonText.substring(start, end + 1)).jsonObject
         val palette = obj.getValue("palette").jsonArray.map { it.jsonPrimitive.content }
         val rows = obj.getValue("rows").jsonArray.map { it.jsonPrimitive.content }
         require(palette.size in 2..10 && palette.all { it.matches(Regex("#[0-9a-fA-F]{6}")) })

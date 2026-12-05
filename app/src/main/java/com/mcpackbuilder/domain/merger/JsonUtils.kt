@@ -119,23 +119,21 @@ object JsonUtils {
 
     fun encode(element: JsonElement): String = printer.encodeToString(JsonElement.serializer(), element)
 
-    fun deepMerge(base: JsonObject, overlay: JsonObject): JsonObject {
-        return mergeValue(base, overlay, "") {} as JsonObject
-    }
+    fun deepMerge(base: JsonObject, overlay: JsonObject): JsonObject = mergeValue(base, overlay, "") {} as JsonObject
 
     fun isRegistryList(path: String) = path in setOf("texts/languages.json", "textures/textures_list.json", "textures/flipbook_textures.json", "flipbook_textures.json")
 
     fun mergeValue(low: JsonElement, high: JsonElement, path: String, conflict: (String) -> Unit): JsonElement {
         if (low == high) return high
         if (low is JsonObject && high is JsonObject) {
-            fun identifier(obj: JsonObject) = (obj["description"] as? JsonObject)?.get("identifier")
-            if (identifier(low) != null && identifier(high) != null && identifier(low) != identifier(high)) {
-                conflict(path)
-                return high
-            }
             val merged = LinkedHashMap<String, JsonElement>(low)
             for ((key, value) in high) {
-                merged[key] = low[key]?.let { mergeValue(it, value, "$path/$key", conflict) } ?: value
+                val previous = low[key]
+                if (previous == null) merged[key] = value
+                else if (key in ATOMIC_ARRAY_KEYS && previous is JsonArray && value is JsonArray) {
+                    if (previous != value) conflict(if (path.isBlank()) key else "$path/$key")
+                    merged[key] = value
+                } else merged[key] = mergeValue(previous, value, "$path/$key", conflict)
             }
             return JsonObject(merged)
         }
@@ -143,7 +141,7 @@ object JsonUtils {
             val key = when {
                 path.endsWith("/bones") -> "name"
                 path.endsWith("/minecraft:geometry") -> "geometry"
-                path.endsWith("flipbook_textures.json") -> "atlas_tile"
+                path == "flipbook_textures.json" || path.endsWith("/flipbook_textures.json") -> "atlas_tile"
                 else -> null
             }
             if (key != null) {
@@ -153,7 +151,8 @@ object JsonUtils {
                     return (value as? JsonPrimitive)?.contentOrNull
                 }
                 if ((low + high).all { id(it) != null } && listOf(low, high).all { arr -> arr.map(::id).distinct().size == arr.size }) {
-                    val entries = low.associateByTo(linkedMapOf(), ::id)
+                    val entries = linkedMapOf<String, JsonElement>()
+                    low.forEach { entries[id(it)!!] = it }
                     for (item in high) {
                         val name = id(item)
                         entries[name] = entries[name]?.let { mergeValue(it, item, "$path/$name", conflict) } ?: item
@@ -161,12 +160,27 @@ object JsonUtils {
                     return JsonArray(entries.values.toList())
                 }
             } else if (isRegistryList(path) || path.endsWith("/texture_list")) {
-                return JsonArray((low + high).distinct())
+                val uniqueBy = when {
+                    path.endsWith("textures_list.json") -> "name"
+                    path.endsWith("languages.json") -> null
+                    path.endsWith("flipbook_textures.json") -> "atlas_tile"
+                    else -> null
+                }
+                if (uniqueBy == null) return JsonArray((low + high).distinct())
+                fun id(item: JsonElement) = ((item as? JsonObject)?.get(uniqueBy) as? JsonPrimitive)?.contentOrNull
+                if ((low + high).all { id(it) != null }) {
+                    val entries = linkedMapOf<String, JsonElement>()
+                    low.forEach { entries[id(it)!!] = it }
+                    high.forEach { item -> entries[id(item)!!] = item }
+                    return JsonArray(entries.values.toList())
+                }
             }
         }
         conflict(path)
         return high
     }
+
+    private val ATOMIC_ARRAY_KEYS = setOf("pivot", "rotation", "bind_pose_rotation", "position", "scale", "origin", "size", "dimensions", "color", "uv")
 
     /** Объединяет .lang: значения более приоритетного мода перекрывают прежние. */
     fun mergeLang(lowPriority: String, highPriority: String): String {
